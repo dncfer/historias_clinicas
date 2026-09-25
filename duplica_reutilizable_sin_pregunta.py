@@ -92,6 +92,10 @@ def guardar_relato(ws, texto, posicion_key):
     print(f"   📝 Relato escrito en posición {info['nombre']} ({info['celda']})")
 
 
+def hoja_tiene_relato(ws):
+    return any(ws[pos["celda"]].value for pos in POSICIONES.values())
+
+
 def imprimir_hoja(wb, nombre_hoja):
     """Imprime SOLO la hoja especificada ocultando las demás temporalmente."""
     print("\n🖨️  Generando PDF e imprimiendo...")
@@ -134,7 +138,7 @@ def imprimir_hoja(wb, nombre_hoja):
 
         if not os.path.exists(expected_pdf):
             print(f"❌ Error al generar PDF:\n{resultado_conv.stderr}")
-            return
+            return False
 
         # Imprimir la página 1 (la única que existe en este PDF)
         cmd_print = [
@@ -150,13 +154,17 @@ def imprimir_hoja(wb, nombre_hoja):
 
         if resultado_print.returncode == 0:
             print(f"✅ Impresión enviada correctamente (Hoja '{nombre_hoja}')")
+            return True
         else:
             print(f"⚠️ Error al enviar a impresora:\n{resultado_print.stderr}")
+            return False
 
     except subprocess.TimeoutExpired:
         print("⏱️ LibreOffice tardó demasiado (>60s).")
+        return False
     except Exception as e:
         print(f"❌ Error inesperado en impresión: {e}")
+        return False
     finally:
         # Limpieza de archivos temporales
         for f in [temp_excel, pdf_path]:
@@ -180,11 +188,42 @@ def main():
 
     hoja_activa = obtener_hoja_activa(wb)
     print(f"📄 Hoja activa actual: '{hoja_activa}'")
+    ws_activa = wb[hoja_activa]
+    editar_pendiente = False
+
+    if hoja_tiene_relato(ws_activa):
+        print("\n⚠️ La hoja activa contiene una historia pendiente de imprimir.")
+        accion = (
+            input("[I] Imprimir pendiente, [E] Editar, [C] Cancelar [Enter=I]: ")
+            .strip()
+            .lower()
+            or "i"
+        )
+        if accion == "c":
+            print("⏸️ Proceso cancelado. La información queda guardada.")
+            return
+        if accion == "i":
+            if imprimir_hoja(wb, hoja_activa):
+                crear_siguiente_hoja_sin_copy(wb)
+                wb.save(RUTA_EXCEL)
+                print(f"\n💾 Libro guardado. Total hojas: {len(wb.sheetnames)}")
+            else:
+                print(
+                    "\n⏸️ Impresión no completada. La historia queda pendiente "
+                    "para reintentarla."
+                )
+            return
+        if accion == "e":
+            editar_pendiente = True
+            print("✏️ Se editará la historia pendiente.")
+        elif accion != "i":
+            print("⚠️ Opción no válida. La historia queda guardada.")
+            return
 
     relato = capturar_texto_vim()
     if not relato:
         print("\n⚠️ Sin texto capturado. Saliendo...")
-        sys.exit(0)
+        return
 
     print(f"📄 Texto capturado: {len(relato)} caracteres")
 
@@ -195,12 +234,27 @@ def main():
     if opcion not in POSICIONES:
         opcion = "1"
 
-    ws_activa = wb[hoja_activa]
+    if editar_pendiente:
+        limpiar_celdas_relato(ws_activa)
     guardar_relato(ws_activa, relato, opcion)
 
-    imp = input("\n¿Imprimir ahora? (s/n) [Enter=s]: ").strip().lower()
-    if imp != "n":
-        imprimir_hoja(wb, hoja_activa)
+    # Guardar antes de imprimir para conservar la historia si falla o se cancela.
+    wb.save(RUTA_EXCEL)
+    print("💾 Historia guardada antes de iniciar la impresión.")
+
+    imp = input("\n¿Imprimir ahora? (s/n/c) [Enter=s]: ").strip().lower()
+    if imp == "c":
+        print("⏸️ Proceso cancelado. La historia queda pendiente de impresión.")
+        return
+    if imp == "n":
+        print("⏸️ Historia guardada. Queda pendiente de impresión.")
+        return
+    if not imprimir_hoja(wb, hoja_activa):
+        print(
+            "\n⏸️ Impresión no completada. La historia queda pendiente "
+            "para reintentarla."
+        )
+        return
 
     crear_siguiente_hoja_sin_copy(wb)
     wb.save(RUTA_EXCEL)
