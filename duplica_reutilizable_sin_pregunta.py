@@ -3,8 +3,10 @@ import subprocess
 import sys
 import os
 from openpyxl import load_workbook
+import datetime
 
-RUTA_EXCEL = "/home/daniel/Desktop/historias_clinicas/hc_impresion.xlsx"
+# ~ se expande automáticamente a /home/daniel en Linux o C:\Users\Daniel en Windows
+RUTA_EXCEL = os.path.expanduser("~/proyectos/historias_clinicas/hc_impresion.xlsx")
 TEMP_FILE = "_vim_temp_relat.txt"
 
 POSICIONES = {
@@ -13,27 +15,38 @@ POSICIONES = {
     "3": {"nombre": "ABAJO", "celda": "C33"},
 }
 
-
 def capturar_texto_vim():
-    """Abre Vim siempre. Si existe TEMP_FILE, lo carga automáticamente."""
-    modo = (
-        "MODIFICANDO relato anterior"
-        if os.path.exists(TEMP_FILE)
-        else "ESCRIBIENDO nuevo relato"
-    )
-    print(f"\n📝 Se abrió Vim ({modo}).")
+    """Abre Vim conservando el texto anterior pero actualizando la fecha."""
+    
+    fecha_hoy = datetime.datetime.now().strftime("%d/%m/%Y")
+    contenido_antiguo = ""
+
+    # 1. Si el archivo existe, leemos todo EXCEPTO la primera línea (la fecha vieja)
+    if os.path.exists(TEMP_FILE):
+        with open(TEMP_FILE, "r", encoding="utf-8") as f:
+            lineas = f.readlines()
+            # Guardamos desde la segunda línea en adelante (el relato)
+            if len(lineas) > 1:
+                contenido_antiguo = "".join(lineas[1:])
+
+    # 2. Reescribimos el archivo: Fecha NUEVA + Texto VIEJO
+    with open(TEMP_FILE, "w", encoding="utf-8") as f:
+        f.write(f"{fecha_hoy}\n")
+        f.write(contenido_antiguo)
+
+    modo = "CONTINUANDO relato anterior" if contenido_antiguo.strip() else "NUEVO relato"
+    print(f"\n📝 Se abrió Vim ({modo}). Fecha actualizada: {fecha_hoy}")
     print("   Para salir: ESC → :wq → Enter\n")
+
     subprocess.call(["vim", TEMP_FILE])
 
     if not os.path.exists(TEMP_FILE):
         return None
+
     with open(TEMP_FILE, "r", encoding="utf-8") as f:
         contenido = f.read().strip()
 
-    # ⚠️ CLAVE: NO borramos el archivo aquí.
-    # Se conserva AUTOMÁTICAMENTE para la próxima ejecución.
     return contenido if contenido else None
-
 
 def obtener_hoja_activa(wb):
     return wb.sheetnames[-1]
