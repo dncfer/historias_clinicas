@@ -1,0 +1,21 @@
+# Entorno virtual y caché de Python
+.venv/
+__pycache__/
+*.pyc
+
+# Temporales de Vim
+*.swp
+*.swo
+*.swn
+
+# Respaldo del Excel (se regenera en cada sesión)
+*.bak
+
+# Borrador del relato (dato temporal de la sesión)
+_vim_temp_relat.txt
+
+# Datos de pacientes: NO se versionan
+hc_impresion.xlsx
+
+# Proyecto ajeno anidado en esta carpeta
+nautilus-raw-thumbnails/
