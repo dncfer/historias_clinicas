@@ -149,7 +149,7 @@ def capturar_texto_vim():
     if swap:
         print(f"\n⚠️  Atención: hay un archivo de bloqueo de Vim ({swap}).")
         print("   Parece que _vim_temp_relat.txt está ABIERTO en otra ventana.")
-        resp = input("   ¿Abrir Vim de todos modos? (s/N): ").strip().lower()
+        resp = preguntar("   ¿Abrir Vim de todos modos? (s/N): ").strip().lower()
         if resp != "s":
             print("⏸️ Operación cancelada. Cierra esa ventana de Vim y reintenta.")
             sys.exit(1)
@@ -180,6 +180,15 @@ def capturar_texto_vim():
     with open(TEMP_FILE, "r", encoding="utf-8") as f:
         contenido = f.read().strip()
     return contenido if contenido else None
+
+
+def preguntar(texto, defecto=""):
+    """input() seguro: si no hay terminal disponible, cancela sin traceback."""
+    try:
+        return input(texto)
+    except EOFError:
+        print("\n⏸️ Entrada no disponible. Sesión cancelada.")
+        sys.exit(1)
 
 
 def relato_tiene_dx(texto):
@@ -446,7 +455,7 @@ def main():
         if hoja_tiene_relato(ws_activa):
             print("\n⚠️ La hoja activa contiene una historia pendiente de imprimir.")
             accion = (
-                input("[I] Imprimir pendiente, [E] Editar, [C] Cancelar [Enter=I]: ")
+                preguntar("[I] Imprimir pendiente, [E] Editar, [C] Cancelar [Enter=I]: ")
                 .strip().lower() or "i"
             )
 
@@ -484,7 +493,7 @@ def main():
         for k, v in POSICIONES.items():
             print(f"  [{k}] {v['nombre']:8s} → Celda {v['celda']}")
 
-        opcion = input("\nElige (1/2/3) [Enter=1]: ").strip() or "1"
+        opcion = preguntar("\nElige (1/2/3) [Enter=1]: ").strip() or "1"
         if opcion not in POSICIONES:
             opcion = "1"
 
@@ -497,7 +506,7 @@ def main():
         guardar_libro()
         print("💾 Historia guardada antes de iniciar la impresión.")
 
-        imp = input("\n¿Imprimir ahora? (s/n/c) [Enter=s]: ").strip().lower()
+        imp = preguntar("\n¿Imprimir ahora? (s/n/c) [Enter=s]: ").strip().lower()
         if imp == "c":
             print("⚠️ Proceso cancelado. La historia queda pendiente de impresión.")
             return
