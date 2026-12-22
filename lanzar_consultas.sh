@@ -11,4 +11,5 @@ python3 setup_env.py
 
 echo ""
 echo "Sesion finalizada. Presiona Enter para cerrar..."
-read -r
+read -r || true
+exit 0
