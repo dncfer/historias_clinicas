@@ -29,6 +29,7 @@ import datetime
 import subprocess
 from openpyxl import load_workbook, Workbook
 from openpyxl.cell.cell import MergedCell
+from openpyxl.styles import Font, Alignment
 
 # === CONFIGURACION ===
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -42,7 +43,18 @@ POSICIONES = {
     "3": {"nombre": "ABAJO", "celda": "C33"},
 }
 
-IMPRESORA = "HP_LaserJet_Professional_P_1102w"  # "" = impresora por defecto del sistema
+# Impresora. Se puede cambiar SIN editar el codigo con una variable de entorno:
+#   HC_IMPRESORA="Otra_Impresora" python3 historias_v2.py
+# Valor vacio ("") = impresora por defecto del sistema.
+# Si la indicada no existe, se avisa y se usa la por defecto en su lugar.
+IMPRESORA = os.environ.get("HC_IMPRESORA", "HP_LaserJet_Professional_P_1102w")
+
+# Celdas y formato de la plantilla en blanco (solo si hc_impresion.xlsx no existe)
+PLANTILLA_MERGES = ["C2:I14", "C16:I30", "C33:I47"]
+PLANTILLA_ANCHOS = {"B": 5.42, "I": 15.57}
+PLANTILLA_FILAS = list(range(1, 15)) + list(range(16, 31)) + list(range(33, 48))
+PLANTILLA_FUENTE = Font(name="Times New Roman", size=6)
+PLANTILLA_ALINEACION = Alignment(horizontal="left", vertical="top", wrap_text=True)
 
 # Globales de estado
 vim_process = None
@@ -179,6 +191,46 @@ def relato_tiene_dx(texto):
 
 # === EXCEL ===
 
+def crear_plantilla():
+    """Crea hc_impresion.xlsx vacio con el formato de la plantilla original.
+
+    Permite clonar el repositorio en otra maquina sin tener que copiar a mano
+    el Excel (que nunca se versiona por contener datos de pacientes).
+    """
+    wb_nuevo = Workbook()
+    ws = wb_nuevo.active
+    ws.title = "1"
+
+    for rango in PLANTILLA_MERGES:
+        ws.merge_cells(rango)
+    for col, ancho in PLANTILLA_ANCHOS.items():
+        ws.column_dimensions[col].width = ancho
+    for fila in PLANTILLA_FILAS:
+        ws.row_dimensions[fila].height = 15.0
+    for pos in POSICIONES.values():
+        celda = ws[pos["celda"]]
+        celda.font = copy.copy(PLANTILLA_FUENTE)
+        celda.alignment = copy.copy(PLANTILLA_ALINEACION)
+
+    wb_nuevo.save(RUTA_EXCEL)
+    wb_nuevo.close()
+
+
+def comprobar_dependencias():
+    """Avisa de las herramientas de sistema que falten (no bloquea el arranque)."""
+    requisitos = [
+        ("vim", "vim"),
+        ("libreoffice", "libreoffice"),
+        ("lp", "cups-client"),
+        ("lpstat", "cups-client"),
+    ]
+    faltan = sorted({paquete for cmd, paquete in requisitos
+                     if shutil.which(cmd) is None})
+    if faltan:
+        print("⚠️  Faltan herramientas de sistema: " + ", ".join(faltan))
+        print("   Instálalas con:  sudo apt install " + " ".join(faltan))
+
+
 def hoja_activa_nombre(wb_obj):
     """Ultima hoja numerica (patron 1,2,3...); si no hay, la ultima hoja."""
     numericas = []
@@ -262,12 +314,12 @@ def hoja_tiene_relato(ws):
 
 # === IMPRESION ===
 
-def impresora_disponible():
+def impresora_disponible(nombre):
     """Verifica con lpstat que la impresora exista. True si hay opciones."""
-    if not IMPRESORA:
+    if not nombre:
         return True  # usará la impresora por defecto del sistema
     try:
-        r = subprocess.run(["lpstat", "-p", IMPRESORA],
+        r = subprocess.run(["lpstat", "-p", nombre],
                            capture_output=True, text=True, timeout=10)
         return r.returncode == 0
     except Exception:
@@ -323,15 +375,17 @@ def imprimir_hoja(wb_obj, nombre_hoja):
             print(f"❌ Error al generar PDF:\n{resultado_conv.stderr}")
             return False
 
-        if IMPRESORA and not impresora_disponible():
+        impresora_a_usar = IMPRESORA
+        if IMPRESORA and not impresora_disponible(IMPRESORA):
             print(f"⚠️  La impresora '{IMPRESORA}' no está disponible.")
             listar_impresoras()
-            print("   Ajusta IMPRESORA en la cabecera del script.")
-            return False
+            print("   → Se usará la impresora por defecto del sistema.")
+            print("   (Cambia el nombre con la variable de entorno HC_IMPRESORA)")
+            impresora_a_usar = ""
 
         cmd_print = ["lp"]
-        if IMPRESORA:
-            cmd_print += ["-d", IMPRESORA]
+        if impresora_a_usar:
+            cmd_print += ["-d", impresora_a_usar]
         cmd_print.append(expected_pdf)
         resultado_print = subprocess.run(cmd_print, capture_output=True, text=True)
 
@@ -366,8 +420,16 @@ def main():
     print("=" * 55)
 
     if not os.path.exists(RUTA_EXCEL):
-        print(f"❌ Archivo no encontrado: {RUTA_EXCEL}")
-        sys.exit(1)
+        print(f"ℹ️  No se encontró {os.path.basename(RUTA_EXCEL)}")
+        print("   Creando plantilla en blanco (primera ejecución)...")
+        try:
+            crear_plantilla()
+            print(f"✅ Plantilla creada en {RUTA_EXCEL}")
+        except Exception as e:
+            print(f"❌ No se pudo crear la plantilla: {e}")
+            sys.exit(1)
+
+    comprobar_dependencias()
 
     respaldo()  # .bak = estado inicial de esta sesión
     try:

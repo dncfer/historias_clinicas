@@ -16,31 +16,43 @@ REQUIREMENTS = SCRIPT_DIR / "requirements.txt"
 
 
 def ejecutar_comando(comando, descripcion):
+    """Ejecuta una lista de argumentos (sin shell: rutas con espacios seguras)."""
     print(f"\n🔧 {descripcion}...")
-    resultado = subprocess.run(comando, shell=True, capture_output=True, text=True)
+    resultado = subprocess.run(comando, capture_output=True, text=True)
     if resultado.returncode != 0:
-        print(f"❌ Error en '{descripcion}':\n{resultado.stderr}")
+        print(f"❌ Error en '{descripcion}':\n{resultado.stderr.strip()}")
+        if descripcion.startswith("Creando") and "ensurepip" in (resultado.stderr or ""):
+            print("   👉 En Debian/Ubuntu/Linux Mint instala el módulo venv con:")
+            print("      sudo apt install python3-venv python3-pip")
         return False
     print(f"✅ {descripcion} completado.")
     return True
 
 
+def python_del_venv():
+    if os.name == "nt":
+        return VENV_PATH / "Scripts" / "python.exe"
+    return VENV_PATH / "bin" / "python"
+
+
+def pip_del_venv():
+    if os.name == "nt":
+        return VENV_PATH / "Scripts" / "pip.exe"
+    return VENV_PATH / "bin" / "pip"
+
+
 def preparar_entorno():
     if not VENV_PATH.exists():
         if not ejecutar_comando(
-            f"python3 -m venv {VENV_PATH}", "Creando entorno virtual"
+            [sys.executable, "-m", "venv", str(VENV_PATH)], "Creando entorno virtual"
         ):
             return False
     else:
         print("✅ Entorno virtual ya existe.")
 
-    pip_path = (
-        VENV_PATH / "Scripts" / "pip" if os.name == "nt" else VENV_PATH / "bin" / "pip"
-    )
-
     if REQUIREMENTS.exists():
         if not ejecutar_comando(
-            f"{pip_path} install -r {REQUIREMENTS}",
+            [str(pip_del_venv()), "install", "-r", str(REQUIREMENTS)],
             "Verificando/instalando dependencias",
         ):
             return False
@@ -54,12 +66,13 @@ def ejecutar_script_principal():
         print(f"❌ Script principal no encontrado: {MAIN_SCRIPT}")
         return False
 
-    activate_cmd = f"source {VENV_PATH}/bin/activate && python3 {MAIN_SCRIPT}"
+    # Se usa el Python del venv directamente: no hace falta activarlo con bash.
+    comando = [str(python_del_venv()), str(MAIN_SCRIPT)]
     print(f"\n🚀 Ejecutando script clínico: {MAIN_SCRIPT.name}")
     print("=" * 50)
 
     try:
-        proceso = subprocess.Popen(activate_cmd, shell=True, executable="/bin/bash")
+        proceso = subprocess.Popen(comando)
         proceso.wait()
 
         # Código -2 significa SIGINT (Ctrl+C) en Linux
@@ -74,7 +87,7 @@ def ejecutar_script_principal():
 
 
 if __name__ == "__main__":
-    print("🏥 Agente de Entorno Clínico v1.0")
+    print("🏥 Agente de Entorno Clínico v1.1")
     print(f" Directorio base: {SCRIPT_DIR}")
 
     if preparar_entorno() and ejecutar_script_principal():
