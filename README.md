@@ -27,7 +27,7 @@ sudo apt install -y python3 python3-venv vim libreoffice cups-client
 ## Instalación
 
 ```bash
-git clone <URL_DEL_REPOSITORIO>
+git clone https://github.com/dncfer/historias_clinicas.git
 cd historias_clinicas
 ./lanzar_consultas.sh
 ```
