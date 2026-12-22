@@ -18,6 +18,7 @@ Correcciones sobre duplica_reutilizable_sin_pregunta.py:
  10. Avisa si el relato no contiene linea "Dx".
 
 Requisitos: python3, openpyxl, vim, libreoffice, cups (lp/lpstat)
+Ver README.md para la instalación completa en otra máquina.
 """
 import os
 import sys
@@ -188,7 +189,7 @@ def preguntar(texto, defecto=""):
         return input(texto)
     except EOFError:
         print("\n⏸️ Entrada no disponible. Sesión cancelada.")
-        sys.exit(1)
+        sys.exit(0)  # cancelar no es un fallo
 
 
 def relato_tiene_dx(texto):
@@ -528,6 +529,10 @@ def main():
         print(f"   Próxima ejecución usará la hoja '{nueva_activa}'")
         print("\n✏️  Borrador conservado automáticamente para la próxima vez.")
         print("✨ ¡Proceso completado!")
+
+    except Exception as e:
+        print(f"\n❌ Error inesperado: {e}")
+        sys.exit(1)
 
     finally:
         # En TODAS las salidas normales se elimina el backup
